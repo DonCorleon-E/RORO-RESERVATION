@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RORO RESERVATION</title>
+    <style>
+        :root {
+            --roro-red: #cc0000;
+            --roro-black: #000000;
+            --roro-white: #ffffff;
+            --roro-gray: #f4f4f4;
+        }
+
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background-color: var(--roro-black);
+            color: var(--roro-white);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+        }
+
+        #terminal {
+            width: 100%;
+            max-width: 700px;
+            background: var(--roro-white);
+            color: var(--roro-black);
+            border-top: 15px solid var(--roro-red);
+            min-height: 70vh;
+            padding: 0;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .header-banner {
+            background: var(--roro-black);
+            padding: 20px;
+            text-align: center;
+            border-bottom: 5px solid var(--roro-red);
+        }
+
+        .header-banner h1 {
+            color: var(--roro-white);
+            margin: 0;
+            letter-spacing: 2px;
+            font-weight: 900;
+            text-transform: uppercase;
+        }
+
+        .content-padding {
+            padding: 30px;
+        }
+
+        .menu-option {
+            display: block;
+            width: 100%;
+            padding: 15px;
+            margin: 10px 0;
+            background: var(--roro-white);
+            border: 2px solid var(--roro-black);
+            text-align: left;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s ease;
+        }
+
+        .menu-option:hover {
+            background: var(--roro-red);
+            color: var(--roro-white);
+            border-color: var(--roro-red);
+            transform: translateX(5px);
+        }
+
+        .status-box {
+            background: var(--roro-gray);
+            padding: 20px;
+            border: 1px solid #ddd;
+            margin-bottom: 20px;
+            border-left: 5px solid var(--roro-red);
+        }
+
+        input, select {
+            padding: 12px;
+            width: 100%;
+            margin: 10px 0 20px 0;
+            border: 2px solid var(--roro-black);
+            box-sizing: border-box;
+            font-size: 1rem;
+        }
+
+        .back-btn { background: #444 !important; color: white !important; }
+        .confirm-btn { background: var(--roro-red) !important; color: white !important; border: none !important; text-align: center !important; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #ccc; padding: 12px; text-align: left; }
+        th { background: var(--roro-black); color: white; }
+
+        .system-msg {
+            font-weight: bold;
+            color: var(--roro-red);
+            text-align: center;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div id="terminal">
+    <div class="header-banner">
+        <h1>RORO RESERVATION</h1>
+    </div>
+    
+    <div id="display-area" class="content-padding">
+        </div>
+</div>
+
+<script>
+    // --- APP STATE ---
+    let remBunk = 10, remRecliner = 20, remPriority = 10, remVehicle = 20;
+    let passengerQueue = [];
+    let vehicleQueue = [];
+    let undoStack = [];
+    let resCounter = 1;
+
+    function render(html) {
+        document.getElementById('display-area').innerHTML = html;
+    }
+
+    // --- MAIN MENU ---
+    function showMainMenu() {
+        render(`
+            <p style="text-align:center; font-weight:bold;">========================================</p>
+            <h2 style="text-align:center;">SYSTEM ACCESS</h2>
+            <p style="text-align:center; font-weight:bold;">========================================</p>
+            <button class="menu-option" onclick="showAdminMenu()">1. [ADMIN] System Management</button>
+            <button class="menu-option" onclick="showUserMenu()">2. [USER] Make a Reservation</button>
+            <br>
+            <p style="color:#666; font-size:0.9rem;">Select an option to proceed...</p>
+        `);
+    }
+
+    // --- ADMIN SECTION ---
+    function showAdminMenu() {
+        render(`
+            <h2>ADMIN DASHBOARD</h2>
+            <button class="menu-option" onclick="viewPassengers()">1. View Passenger Queue</button>
+            <button class="menu-option" onclick="viewVehicles()">2. View Vehicle Queue</button>
+            <button class="menu-option" onclick="viewCapacity()">3. System Capacity Report</button>
+            <button class="menu-option back-btn" onclick="showMainMenu()">4. Back to Main Menu</button>
+        `);
+    }
+
+    // --- USER SECTION ---
+    function showUserMenu() {
+        render(`
+            <h2>USER RESERVATION</h2>
+            <button class="menu-option" onclick="formPassenger()">1. Book Passenger Seat</button>
+            <button class="menu-option" onclick="formVehicle()">2. Book Vehicle Space</button>
+            <button class="menu-option" onclick="undoAction()">3. Undo Last Action (LIFO)</button>
+            <button class="menu-option back-btn" onclick="showMainMenu()">4. Back to Main Menu</button>
+        `);
+    }
+
+    // --- LOGIC FUNCTIONS ---
+    function formPassenger() {
+        render(`
+            <h3>Book Passenger Seat</h3>
+            <label><b>Full Name:</b></label>
+            <input type="text" id="pName" placeholder="e.g. Juan Dela Cruz">
+            <label><b>Accommodation:</b></label>
+            <select id="pType">
+                <option value="BUNK">BUNK (${remBunk} left)</option>
+                <option value="RECLINER">RECLINER (${remRecliner} left)</option>
+                <option value="PRIORITY">PRIORITY (${remPriority} left)</option>
+            </select>
+            <button class="menu-option confirm-btn" onclick="processPassenger()">CONFIRM RESERVATION</button>
+            <button class="menu-option back-btn" onclick="showUserMenu()">CANCEL</button>
+        `);
+    }
+
+    function processPassenger() {
+        const name = document.getElementById('pName').value.trim();
+        const type = document.getElementById('pType').value;
+        if(!name) { alert("Please enter a name."); return; }
+
+        let success = false;
+        if (type === "BUNK" && remBunk > 0) { remBunk--; success = true; }
+        else if (type === "RECLINER" && remRecliner > 0) { remRecliner--; success = true; }
+        else if (type === "PRIORITY" && remPriority > 0) { remPriority--; success = true; }
+
+        if (success) {
+            const p = { id: "P" + String(resCounter++).padStart(3, '0'), name, type };
+            passengerQueue.push(p);
+            undoStack.push({ type: 'PASSENGER', record: p });
+            alert("RESERVATION SUCCESS! ID: " + p.id);
+            showUserMenu();
+        } else alert("ERROR: No slots available.");
+    }
+
+    function formVehicle() {
+        render(`
+            <h3>Book Vehicle Space</h3>
+            <label><b>Vehicle Type:</b></label>
+            <select id="vType">
+                <option value="CAR">CAR (1 Unit)</option>
+                <option value="BUS">BUS (3 Units)</option>
+                <option value="TRUCK">TRUCK (4 Units)</option>
+            </select>
+            <button class="menu-option confirm-btn" onclick="processVehicle()">CONFIRM SPACE</button>
+            <button class="menu-option back-btn" onclick="showUserMenu()">CANCEL</button>
+        `);
+    }
+
+    function processVehicle() {
+        const vt = document.getElementById('vType').value;
+        const u = (vt === "CAR") ? 1 : (vt === "BUS") ? 3 : 4;
+
+        if (remVehicle >= u) {
+            remVehicle -= u;
+            const v = { id: "V" + String(resCounter++).padStart(3, '0'), type: vt, units: u };
+            vehicleQueue.push(v);
+            undoStack.push({ type: 'VEHICLE', record: v });
+            alert("RESERVATION SUCCESS! ID: " + v.id);
+            showUserMenu();
+        } else alert("ERROR: Insufficient space.");
+    }
+
+    function undoAction() {
+        if (undoStack.length === 0) { alert("Nothing to undo."); return; }
+        const last = undoStack.pop();
+        if (last.type === 'PASSENGER') {
+            if (last.record.type === "BUNK") remBunk++;
+            else if (last.record.type === "RECLINER") remRecliner++;
+            else remPriority++;
+            passengerQueue = passengerQueue.filter(p => p.id !== last.record.id);
+        } else {
+            remVehicle += last.record.units;
+            vehicleQueue = vehicleQueue.filter(v => v.id !== last.record.id);
+        }
+        alert("Action Undone: " + last.record.id + " removed.");
+        showUserMenu();
+    }
+
+    function viewPassengers() {
+        let rows = passengerQueue.map(p => `<tr><td>${p.id}</td><td>${p.name}</td><td>${p.type}</td></tr>`).join('');
+        render(`
+            <h3>Passenger Queue</h3>
+            <table><thead><tr><th>ID</th><th>Name</th><th>Type</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="3" style="text-align:center;">No Records</td></tr>'}</tbody></table>
+            <button class="menu-option back-btn" onclick="showAdminMenu()">BACK</button>
+        `);
+    }
+
+    function viewVehicles() {
+        let rows = vehicleQueue.map(v => `<tr><td>${v.id}</td><td>${v.type}</td><td>${v.units}</td></tr>`).join('');
+        render(`
+            <h3>Vehicle Loading Queue</h3>
+            <table><thead><tr><th>ID</th><th>Type</th><th>Units</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="3" style="text-align:center;">No Records</td></tr>'}</tbody></table>
+            <button class="menu-option back-btn" onclick="showAdminMenu()">BACK</button>
+        `);
+    }
+
+    function viewCapacity() {
+        render(`
+            <h3>Current Capacity</h3>
+            <div class="status-box">
+                <p><b>Bunk Beds:</b> ${remBunk} / 10</p>
+                <p><b>Recliners:</b> ${remRecliner} / 20</p>
+                <p><b>Priority:</b> ${remPriority} / 10</p>
+                <p><b>Vehicle Space:</b> ${remVehicle} / 20 Units</p>
+            </div>
+            <button class="menu-option back-btn" onclick="showAdminMenu()">BACK</button>
+        `);
+    }
+
+    // Start App
+    showMainMenu();
+</script>
+
+</body>
+</html>
